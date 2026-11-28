@@ -409,13 +409,13 @@
             border: 1px solid rgba(239, 68, 68, 0.2);
         }
     </style>
-</head>
+<link rel="stylesheet" href="/static/calendar.css"></head>
 <body>
 
 <div class="container">
     <header>
-        <h1>⚡ Coworking Authentication, RBAC & Rate Limiting</h1>
-        <p>Demostración interactiva de JWT, Roles y Protección contra Ataques de Fuerza Bruta</p>
+        <h1>Coworking Studio</h1>
+        <p>Tu agenda de espacios de trabajo</p>
     </header>
 
     <!-- 1. VISTA DE LOGIN -->
@@ -707,6 +707,7 @@
     }
 
     function renderDashboard(user) {
+        loadCalendar();
         document.getElementById("loginSection").style.display = "none";
         document.getElementById("dashboardSection").style.display = "block";
 
@@ -834,6 +835,13 @@
                 body: payload === undefined ? undefined : JSON.stringify(payload)
             });
             const text = await response.text();
+            if (outputId === "feedbackResponse") {
+                let data;
+                try { data = JSON.parse(text); } catch { throw new Error("El servidor devolvió una respuesta inesperada."); }
+                if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail : "No se pudo analizar el comentario.");
+                renderFeedback(data, output, Math.round(performance.now() - started));
+                return;
+            }
             let body = text;
             try { body = JSON.stringify(JSON.parse(text), null, 2); } catch {}
             output.textContent = `${method} ${endpoint}\nHTTP ${response.status} · ${Math.round(performance.now() - started)} ms\n\n${body}`;
@@ -887,5 +895,5 @@
         loadProfile();
     }
 </script>
-</body>
+<script src="/static/calendar.js"></script><script src="/static/feedback.js"></script></body>
 </html>

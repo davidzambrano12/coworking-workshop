@@ -1,10 +1,11 @@
+from datetime import datetime
 import os
 from typing import Dict, List, Optional
 from fastapi import FastAPI, HTTPException, status, Depends, Request
 from fastapi.security import OAuth2PasswordRequestForm
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, JSONResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 from anyio import from_thread
 from middleware import call_catalog, rate_limit_middleware
@@ -60,10 +61,11 @@ def serve_ui():
 # ========================
 class OrderCreate(BaseModel):
     space_id: int
-    hours: int
+    hours: int = Field(ge=1, le=168)
 
 
 class OrderResponse(BaseModel):
+    created_at: datetime | None = None
     id: int
     user_email: str
     space_id: int
@@ -244,6 +246,7 @@ def get_orders(
     for o in orders:
         user = db.query(User).filter(User.id == o.user_id).first()
         result.append(OrderResponse(
+            created_at=o.created_at,
             id=o.id,
             user_email=user.email if user else "unknown",
             space_id=o.space_id,
@@ -253,6 +256,17 @@ def get_orders(
             status=o.status.value
         ))
     return result
+
+
+@app.delete("/orders/{order_id}", status_code=204, tags=["Orders"])
+def delete_order(order_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    order = db.query(OrderModel).filter(OrderModel.id == order_id).first()
+    if order is None:
+        raise HTTPException(404, "Orden no encontrada")
+    if current_user.role not in ["admin", "superadmin"] and order.user_id != current_user.id:
+        raise HTTPException(403, "No tienes permiso para borrar esta orden")
+    db.delete(order)
+    db.commit()
 
 
 @app.post("/orders", status_code=status.HTTP_201_CREATED, response_model=OrderResponse, tags=["Orders"])
@@ -285,7 +299,7 @@ def create_order(
 
     # Validación de campos del contrato
     try:
-        unit_price = space_data["price_per_hour"]
+        unit_price = space_data.get("price_per_hour", space_data.get("hourly_rate"))
         space_name = space_data["name"]
     except KeyError as err:
         raise HTTPException(
@@ -309,6 +323,7 @@ def create_order(
     db.refresh(db_order)
 
     return OrderResponse(
+        created_at=db_order.created_at,
         id=db_order.id,
         user_email=current_user.email,
         space_id=db_order.space_id,
