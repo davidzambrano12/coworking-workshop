@@ -1,0 +1,100 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Migracion Event-Driven Serverless (Catalog to Orders)
+Globals:
+  Function:
+    Timeout: 10
+    Runtime: python3.11
+    MemorySize: 256
+Resources:
+  CatalogFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: CatalogFunction
+      Handler: handler.lambda_handler
+      Environment:
+        Variables:
+          EVENT_BUS_NAME: default
+      Policies:
+      - Statement:
+        - Effect: Allow
+          Action:
+          - events:PutEvents
+          Resource: '*'
+      Events:
+        CatalogApi:
+          Type: Api
+          Properties:
+            Path: /catalog
+            Method: post
+    Metadata:
+      SamResourceId: CatalogFunction
+  CatalogEventsQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: catalog-events
+  CatalogEventsQueuePolicy:
+    Type: AWS::SQS::QueuePolicy
+    Properties:
+      Queues:
+      - Ref: CatalogEventsQueue
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+        - Effect: Allow
+          Principal:
+            Service: events.amazonaws.com
+          Action: sqs:SendMessage
+          Resource:
+            Fn::GetAtt:
+            - CatalogEventsQueue
+            - Arn
+          Condition:
+            ArnEquals:
+              aws:SourceArn:
+                Fn::GetAtt:
+                - EventBridgeRule
+                - Arn
+  EventBridgeRule:
+    Type: AWS::Events::Rule
+    Properties:
+      Description: Captura cambios de disponibilidad de catalogo y enruta a SQS
+      EventPattern:
+        source:
+        - catalog.service
+        detail-type:
+        - SpaceChanged
+      Targets:
+      - Arn:
+          Fn::GetAtt:
+          - CatalogEventsQueue
+          - Arn
+        Id: SQSTargetCatalogEvents
+  ConsumerFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ConsumerFunction
+      Handler: handler.lambda_handler
+      Environment:
+        Variables:
+          ORDERS_SERVICE_URL: http://host.docker.internal:8002/api/v1/sync-catalog
+      Events:
+        SQSEvent:
+          Type: SQS
+          Properties:
+            Queue:
+              Fn::GetAtt:
+              - CatalogEventsQueue
+              - Arn
+            BatchSize: 5
+    Metadata:
+      SamResourceId: ConsumerFunction
+Outputs:
+  CatalogApiUrl:
+    Description: URL de API Gateway para el endpoint catalog
+    Value:
+      Fn::Sub: https://${ServerlessRestApi}.execute-api.${AWS::Region}.amazonaws.com/Prod/catalog/
+  QueueUrl:
+    Description: URL de la cola SQS catalog-events
+    Value:
+      Ref: CatalogEventsQueue

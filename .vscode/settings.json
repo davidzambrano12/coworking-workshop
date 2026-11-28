@@ -1,0 +1,9 @@
+{
+    "python.defaultInterpreterPath": "C:\\Users\\David\\AppData\\Local\\Programs\\Python\\Python311\\python.exe",
+    "python.analysis.extraPaths": [
+        "./orders-service",
+        "./analytics-service",
+        "./catalog-service"
+    ],
+    "python-envs.defaultEnvManager": "ms-python.python:system"
+}

@@ -1,0 +1,109 @@
+version: '3.8'
+
+services:
+  ollama:
+    image: ollama/ollama:latest
+    volumes:
+      - ollama_data:/root/.ollama
+    networks:
+      - coworking-network
+
+  # ========================
+  # Bases de Datos
+  # ========================
+  postgres-db:
+    image: postgres:15-alpine
+    container_name: postgres-db
+    environment:
+      POSTGRES_USER: coworking_user
+      POSTGRES_PASSWORD: coworking_pass
+      POSTGRES_DB: orders_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - coworking-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U coworking_user -d orders_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  mongo-db:
+    image: mongo:7.0
+    container_name: mongo-db
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+    networks:
+      - coworking-network
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ========================
+  # Microservicios
+  # ========================
+  catalog-service:
+    build:
+      context: ./catalog-service
+      dockerfile: Dockerfile
+    container_name: catalog-service
+    ports:
+      - "8001:8001"
+    networks:
+      - coworking-network
+
+  orders-service:
+    build:
+      context: ./orders-service
+      dockerfile: Dockerfile
+    container_name: orders-service
+    ports:
+      - "8002:8002"
+    environment:
+      - AZURE_ENDPOINT=${AZURE_ENDPOINT:-}
+      - AZURE_KEY=${AZURE_KEY:-}
+      - AI_PROVIDER=${AI_PROVIDER:-ollama}
+      - OLLAMA_BASE_URL=http://ollama:11434/v1
+      - OLLAMA_MODEL=${OLLAMA_MODEL:-qwen2.5:3b}
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - OPENAI_MODEL=${OPENAI_MODEL:-gpt-4o-mini}
+      - CATALOG_SERVICE_URL=http://catalog-service:8001
+      - DATABASE_URL=postgresql://coworking_user:coworking_pass@postgres-db:5432/orders_db
+    depends_on:
+      postgres-db:
+        condition: service_healthy
+      catalog-service:
+        condition: service_started
+    networks:
+      - coworking-network
+
+  analytics-service:
+    build:
+      context: ./analytics-service
+      dockerfile: Dockerfile
+    container_name: analytics-service
+    ports:
+      - "8003:8003"
+    environment:
+      - MONGO_URI=mongodb://mongo-db:27017
+      - MONGO_DB_NAME=coworking_analytics
+    depends_on:
+      mongo-db:
+        condition: service_healthy
+    networks:
+      - coworking-network
+
+volumes:
+  ollama_data:
+  postgres_data:
+  mongo_data:
+
+networks:
+  coworking-network:
+    driver: bridge

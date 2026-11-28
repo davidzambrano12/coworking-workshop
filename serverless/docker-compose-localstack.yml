@@ -1,0 +1,14 @@
+services:
+  localstack:
+    container_name: localstack
+    image: localstack/localstack:3.8
+    ports:
+      - "4566:4566"
+      - "4510-4559:4510-4559"
+    environment:
+      - SERVICES=lambda,apigateway,events,sqs,cloudformation,s3,iam
+      - DOCKER_HOST=tcp://host.docker.internal:2375
+      - LAMBDA_DOCKER_NETWORK=serverless_default
+      - PERSISTENCE=0
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
