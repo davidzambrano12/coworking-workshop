@@ -1,3 +1,6 @@
+from metrics import metrics_middleware, metrics_response, CREATED
+from telemetry import setup_telemetry
+from database import engine
 from datetime import datetime
 import os
 from typing import Dict, List, Optional
@@ -10,6 +13,8 @@ from sqlalchemy.orm import Session
 from anyio import from_thread
 from middleware import call_catalog, rate_limit_middleware
 from ai_service.routes import router as ai_router
+from observability import router as observability_router
+from lab_controls import router as lab_controls_router
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.util import get_remote_address
 from slowapi.errors import RateLimitExceeded
@@ -36,7 +41,12 @@ app = FastAPI(
     version="2.0.0"
 )
 app.middleware('http')(rate_limit_middleware)
+app.middleware('http')(metrics_middleware)
+app.get('/metrics', include_in_schema=False)(metrics_response)
+setup_telemetry(app, engine)
 app.include_router(ai_router)
+app.include_router(observability_router)
+app.include_router(lab_controls_router)
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
@@ -321,6 +331,7 @@ def create_order(
     db.add(db_order)
     db.commit()
     db.refresh(db_order)
+    CREATED.inc()
 
     return OrderResponse(
         created_at=db_order.created_at,

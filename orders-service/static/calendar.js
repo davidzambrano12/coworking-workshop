@@ -9,7 +9,7 @@ function setupStudio() {
     tabs.className = "studio-tabs";
     tabs.setAttribute("aria-label", "Secciones del portal");
     const panels = {};
-    for (const [id, title] of [["calendar", "Calendario"], ["assistant", "Asistente IA"], ["azure", "Opiniones · Azure"], ["tools", "Pruebas y permisos"]]) {
+    for (const [id, title] of [["calendar", "Calendario"], ["assistant", "Asistente IA"], ["azure", "Opiniones · Azure"], ["tools", "Pruebas y permisos"], ["observability", "Observabilidad"]]) {
         const button = document.createElement("button");
         button.type = "button";
         button.textContent = title;
@@ -20,6 +20,7 @@ function setupStudio() {
         button.onclick = () => {
             Object.entries(panels).forEach(([key, value]) => { value.hidden = key !== id; });
             [...tabs.children].forEach(item => item.setAttribute("aria-selected", String(item === button)));
+            if (id === "observability") refreshPortalMetrics();
         };
         tabs.append(button);
     }
@@ -27,8 +28,19 @@ function setupStudio() {
         const target = item.querySelector("#feedbackForm") ? "azure" : item.querySelector("#aiRecommendForm") ? "assistant" : "tools";
         panels[target].append(item);
     }
-    dashboard.append(tabs, ...Object.values(panels));
-    panels.calendar.innerHTML = '<div class="calendar-toolbar"><div><h2 id="calendarMonth"></h2><p class="calendar-note">Última orden de cada día · por fecha de creación</p></div><div><button id="previousMonth" aria-label="Mes anterior">←</button> <button id="currentMonth">Hoy</button> <button id="nextMonth" aria-label="Mes siguiente">→</button> <button id="refreshCalendar">Actualizar</button></div></div><p id="calendarStatus" role="status" class="calendar-note"></p><div class="calendar-scroll"><div id="calendarGrid" class="calendar-grid"></div></div><div id="calendarDetail" class="response-box" hidden></div>';
+    document.querySelector("header").append(banner);
+    const workspace = document.createElement("div");
+    workspace.className = "workspace-layout";
+    const content = document.createElement("main");
+    content.className = "workspace-content";
+    content.append(...Object.values(panels));
+    workspace.append(tabs, content);
+    dashboard.append(workspace);
+    for (const [id, panel] of Object.entries(panels)) panel.classList.add("panel-" + id);
+    arrangeAssistantPanel(panels.assistant);
+    arrangeFeedbackPanel(panels.azure);
+    setupObservability(panels.observability);
+    panels.calendar.innerHTML = '<div class="calendar-toolbar"><div><h2 id="calendarMonth"></h2><p class="calendar-note">Última orden de cada día · por fecha de creación</p></div><div><button id="previousMonth" aria-label="Mes anterior">←</button> <button id="currentMonth">Hoy</button> <button id="nextMonth" aria-label="Mes siguiente">→</button> <button id="refreshCalendar">Actualizar</button></div></div><p id="calendarStatus" role="status" class="calendar-note"></p><p class="calendar-mobile-hint">Desliza para ver toda la semana.</p><div class="calendar-scroll"><div id="calendarGrid" class="calendar-grid"></div></div><div id="calendarDetail" class="response-box" hidden></div>';
     document.getElementById("previousMonth").onclick = () => { calendarMonth.setMonth(calendarMonth.getMonth() - 1); renderCalendar(); };
     document.getElementById("nextMonth").onclick = () => { calendarMonth.setMonth(calendarMonth.getMonth() + 1); renderCalendar(); };
     document.getElementById("currentMonth").onclick = () => { calendarMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1); renderCalendar(); };
@@ -229,4 +241,37 @@ async function recommendAgendaSpace(event) {
         }
     } catch (error) { output.textContent = error.message; }
     finally { submit.disabled = false; }
+}
+
+
+function arrangeAssistantPanel(panel) {
+    const card = panel.querySelector(".card");
+    card.classList.add("assistant-section");
+    const form = card.querySelector("#aiRecommendForm");
+    const output = card.querySelector("#aiResponse");
+    const admin = card.querySelector("#aiAdminTools");
+    const workspace = document.createElement("div");
+    workspace.className = "ai-workspace";
+    const editor = document.createElement("div");
+    editor.className = "ai-editor";
+    editor.append(form);
+    const help = [...card.querySelectorAll(".card-content")].find(node => node.textContent.includes("La confianza"));
+    if (help) editor.append(help);
+    const result = document.createElement("div");
+    result.className = "ai-result-panel";
+    const heading = document.createElement("h4");
+    heading.textContent = "Tu recomendación";
+    result.append(heading, output);
+    workspace.append(editor, result);
+    card.insertBefore(workspace, admin);
+    admin.classList.add("ai-admin-tools");
+}
+
+function arrangeFeedbackPanel(panel) {
+    const card = panel.querySelector(".card");
+    card.classList.add("feedback-section");
+    const workspace = document.createElement("div");
+    workspace.className = "feedback-workspace";
+    workspace.append(card.querySelector("#feedbackForm"), card.querySelector("#feedbackResponse"));
+    card.append(workspace);
 }

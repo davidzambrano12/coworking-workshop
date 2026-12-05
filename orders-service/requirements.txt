@@ -2,7 +2,7 @@ fastapi==0.104.1
 uvicorn[standard]==0.24.0
 pydantic==2.5.0
 httpx==0.25.2
-sqlalchemy>=2.0.0
+sqlalchemy[asyncio]>=2.0.0
 psycopg2-binary>=2.9.0
 psycopg[binary]>=3.1.0
 alembic>=1.11.0
@@ -17,3 +17,9 @@ openai>=1.30.0,<2.0.0
 python-dotenv>=1.0.0,<2.0.0
 
 azure-ai-textanalytics==5.4.0
+prometheus-client>=0.20,<1
+opentelemetry-sdk>=1.25,<2
+opentelemetry-exporter-otlp-proto-grpc>=1.25,<2
+opentelemetry-instrumentation-fastapi>=0.46b0,<1
+opentelemetry-instrumentation-httpx>=0.46b0,<1
+opentelemetry-instrumentation-sqlalchemy>=0.46b0,<1

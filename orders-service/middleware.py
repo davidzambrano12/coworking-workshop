@@ -1,3 +1,4 @@
+from metrics import CATALOG_CALLS
 import asyncio
 import time
 from collections import deque
@@ -35,6 +36,8 @@ rate_limiter = RateLimiter()
 
 
 async def rate_limit_middleware(request: Request, call_next):
+    if request.url.path == "/metrics":
+        return await call_next(request)
     ip = request.client.host if request.client else "unknown"
     if not rate_limiter.is_allowed(ip):
         return JSONResponse(
@@ -108,12 +111,15 @@ async def call_catalog(url):
             is_probe = catalog_breaker.state is CircuitState.HALF_OPEN
             try:
                 response = await asyncio.wait_for(client.get(url), timeout=5.0)
+                CATALOG_CALLS.labels(str(response.status_code)).inc()
                 if response.status_code == 404:
                     catalog_breaker.record_success(generation)
                     raise HTTPException(404, "Espacio no encontrado en catálogo")
                 response.raise_for_status()
                 data = response.json()
-            except (httpx.HTTPError, TimeoutError, ValueError):
+            except (httpx.HTTPError, TimeoutError, ValueError) as exc:
+                if not isinstance(exc, httpx.HTTPStatusError):
+                    CATALOG_CALLS.labels("error").inc()
                 catalog_breaker.record_failure(generation)
                 raise
             except asyncio.CancelledError:

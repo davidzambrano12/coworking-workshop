@@ -1,0 +1,58 @@
+services:
+  orders-service:
+    environment:
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4317
+      - PROMETHEUS_URL=http://prometheus:9090
+      - JAEGER_URL=http://jaeger:16686
+      - LAB_CONTROL_URL=http://lab-control:8090
+      - LAB_CONTROL_TOKEN=${LAB_CONTROL_TOKEN:-lab-local}
+  lab-control:
+    build:
+      context: ./lab-control
+    environment:
+      - LAB_CONTROL_TOKEN=${LAB_CONTROL_TOKEN:-lab-local}
+      - LAB_COMPOSE_PROJECT=${COMPOSE_PROJECT_NAME:-coworking-workshop}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    networks: [coworking-network]
+  jaeger:
+    image: jaegertracing/all-in-one:1.62.0
+    environment:
+      - COLLECTOR_OTLP_ENABLED=true
+    ports:
+      - "127.0.0.1:16686:16686"
+    networks: [coworking-network]
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    volumes:
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./observability/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus_data:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+    networks: [coworking-network]
+  grafana:
+    image: grafana/grafana:11.3.0
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:-coworking-local}
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    ports:
+      - "127.0.0.1:3000:3000"
+    networks: [coworking-network]
+  postgres-exporter:
+    image: prometheuscommunity/postgres-exporter:v0.16.0
+    environment:
+      - DATA_SOURCE_NAME=postgresql://coworking_user:coworking_pass@postgres-db:5432/orders_db?sslmode=disable
+    depends_on:
+      postgres-db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:9187:9187"
+    networks: [coworking-network]
+volumes:
+  prometheus_data:
+  grafana_data:

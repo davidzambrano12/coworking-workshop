@@ -1,0 +1,25 @@
+groups:
+  - name: coworking
+    rules:
+      - alert: ServiceUnavailable
+        expr: up == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Objetivo de monitoreo inaccesible"
+      - alert: OrdersServerErrors
+        expr: sum(rate(orders_requests_total{status=~"5.."}[5m])) > 0.1
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Errores persistentes en orders-service"
+
+      - alert: CatalogUnavailable
+        expr: catalog_service_up == 0
+        for: 15s
+        labels:
+          severity: critical
+        annotations:
+          summary: "El servicio de catálogo no responde"

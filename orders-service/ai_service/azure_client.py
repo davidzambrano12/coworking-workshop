@@ -12,7 +12,7 @@ def client():
     endpoint = os.getenv("AZURE_ENDPOINT", "").strip()
     key = os.getenv("AZURE_KEY", "").strip()
     if not endpoint or not key:
-        raise HTTPException(503, "Configura AZURE_ENDPOINT y AZURE_KEY para usar Azure AI Language.")
+        raise HTTPException(503, "Configura AZURE_ENDPOINT y AZURE_KEY para usar Azure  AI Language.")
     try:
         with TextAnalyticsClient(endpoint, AzureKeyCredential(key)) as connection:
             yield connection
